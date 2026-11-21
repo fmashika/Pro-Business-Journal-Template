@@ -1279,3 +1279,224 @@ export function exportAnnualTrendsToCSV(
   URL.revokeObjectURL(url);
 }
 
+export interface DebtSimulationItem {
+  id: string;
+  label: string;
+  remainingBalance: number;
+  annualInterestRatePct: number;
+}
+
+export interface PortfolioPayoffResult {
+  status:
+    | 'paid_off'
+    | 'projected'
+    | 'insufficient_payment'
+    | 'no_payment'
+    | 'beyond_horizon';
+  monthsToPayoff: number | null;
+  projectedPayoffDate: string | null;
+  projectedPayoffMonthLabel: string | null;
+  totalInterest: number;
+  totalPaid: number;
+  firstMonthInterest: number;
+  monthlyBalances: number[];
+}
+
+export interface PayoffComparisonPoint {
+  monthOffset: number;
+  monthLabel: string;
+  baselineBalance: number | null;
+  acceleratedBalance: number | null;
+}
+
+export function simulateMultiDebtPayoff(params: {
+  items: DebtSimulationItem[];
+  monthlyPayment: number;
+  currency: CurrencyCode;
+  strategy?: 'avalanche' | 'snowball';
+  asOfDate?: Date;
+}): PortfolioPayoffResult {
+  const { items, monthlyPayment, currency, strategy = 'avalanche', asOfDate } = params;
+
+  const active = items
+    .map((item) => ({
+      ...item,
+      balance: Math.max(0, item.remainingBalance),
+      monthlyRate: Math.max(0, item.annualInterestRatePct) / 100 / 12,
+    }))
+    .filter((item) => item.balance > 0.005);
+
+  const initialTotal = roundForCurrency(
+    active.reduce((sum, d) => sum + d.balance, 0),
+    currency
+  );
+
+  if (initialTotal <= 0.005) {
+    return {
+      status: 'paid_off',
+      monthsToPayoff: 0,
+      projectedPayoffDate: null,
+      projectedPayoffMonthLabel: 'Paid Off',
+      totalInterest: 0,
+      totalPaid: 0,
+      firstMonthInterest: 0,
+      monthlyBalances: [0],
+    };
+  }
+
+  const firstMonthInterestRaw = active.reduce(
+    (sum, d) => sum + d.balance * d.monthlyRate,
+    0
+  );
+  const firstMonthInterest = roundForCurrency(firstMonthInterestRaw, currency);
+
+  if (!Number.isFinite(monthlyPayment) || monthlyPayment <= 0) {
+    return {
+      status: 'no_payment',
+      monthsToPayoff: null,
+      projectedPayoffDate: null,
+      projectedPayoffMonthLabel: null,
+      totalInterest: 0,
+      totalPaid: 0,
+      firstMonthInterest,
+      monthlyBalances: [initialTotal],
+    };
+  }
+
+  if (firstMonthInterestRaw > 0 && monthlyPayment <= firstMonthInterestRaw + 1e-9) {
+    return {
+      status: 'insufficient_payment',
+      monthsToPayoff: null,
+      projectedPayoffDate: null,
+      projectedPayoffMonthLabel: null,
+      totalInterest: 0,
+      totalPaid: 0,
+      firstMonthInterest,
+      monthlyBalances: [initialTotal],
+    };
+  }
+
+  // Order debts by strategy: avalanche (highest APR first) or snowball (smallest balance first)
+  const ordered = [...active].sort((a, b) => {
+    if (strategy === 'snowball') {
+      return a.balance - b.balance;
+    }
+    if (b.monthlyRate !== a.monthlyRate) {
+      return b.monthlyRate - a.monthlyRate;
+    }
+    return a.balance - b.balance;
+  });
+
+  const monthlyBalances: number[] = [initialTotal];
+  let months = 0;
+  let totalInterest = 0;
+  let totalPaid = 0;
+  const MAX_MONTHS = 600;
+
+  while (months < MAX_MONTHS) {
+    const remainingSum = ordered.reduce((s, d) => s + d.balance, 0);
+    if (remainingSum <= 0.005) break;
+
+    months += 1;
+
+    // 1. Accrue monthly interest on all active debts
+    for (const d of ordered) {
+      if (d.balance <= 0.005) continue;
+      const interest = d.balance * d.monthlyRate;
+      d.balance += interest;
+      totalInterest += interest;
+    }
+
+    // 2. Apply monthly payment budget in priority order
+    let budget = monthlyPayment;
+    for (const d of ordered) {
+      if (d.balance <= 0.005 || budget <= 0) continue;
+      const payment = Math.min(d.balance, budget);
+      d.balance -= payment;
+      budget -= payment;
+      totalPaid += payment;
+      if (d.balance < 0.005) d.balance = 0;
+    }
+
+    const nextSum = ordered.reduce((s, d) => s + d.balance, 0);
+    monthlyBalances.push(roundForCurrency(nextSum, currency));
+
+    if (nextSum <= 0.005) break;
+  }
+
+  const finalSum = ordered.reduce((s, d) => s + d.balance, 0);
+  if (finalSum > 0.005) {
+    return {
+      status: 'beyond_horizon',
+      monthsToPayoff: null,
+      projectedPayoffDate: null,
+      projectedPayoffMonthLabel: '> 50 yrs',
+      totalInterest: roundForCurrency(totalInterest, currency),
+      totalPaid: roundForCurrency(totalPaid, currency),
+      firstMonthInterest,
+      monthlyBalances: monthlyBalances.slice(0, 61),
+    };
+  }
+
+  const now = asOfDate || new Date();
+  const baseUtc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const payoffDt = addCalendarMonths(baseUtc, months);
+  const projectedPayoffDate = payoffDt.toISOString().slice(0, 10);
+  const projectedPayoffMonthLabel = payoffDt.toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+  return {
+    status: 'projected',
+    monthsToPayoff: months,
+    projectedPayoffDate,
+    projectedPayoffMonthLabel,
+    totalInterest: roundForCurrency(totalInterest, currency),
+    totalPaid: roundForCurrency(totalPaid, currency),
+    firstMonthInterest,
+    monthlyBalances,
+  };
+}
+
+export function buildPayoffComparisonSeries(params: {
+  baseline: PortfolioPayoffResult;
+  accelerated: PortfolioPayoffResult;
+  asOfDate?: Date;
+}): PayoffComparisonPoint[] {
+  const { baseline, accelerated, asOfDate } = params;
+  const now = asOfDate || new Date();
+  const baseUtc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+
+  const maxLen = Math.min(
+    180,
+    Math.max(baseline.monthlyBalances.length, accelerated.monthlyBalances.length)
+  );
+  const points: PayoffComparisonPoint[] = [];
+
+  for (let i = 0; i < maxLen; i++) {
+    const dt = addCalendarMonths(baseUtc, i);
+    const monthLabel =
+      i === 0
+        ? 'Now'
+        : dt.toLocaleDateString('en-US', {
+            month: 'short',
+            year: '2-digit',
+            timeZone: 'UTC',
+          });
+
+    points.push({
+      monthOffset: i,
+      monthLabel,
+      baselineBalance:
+        i < baseline.monthlyBalances.length ? baseline.monthlyBalances[i] : null,
+      acceleratedBalance:
+        i < accelerated.monthlyBalances.length ? accelerated.monthlyBalances[i] : null,
+    });
+  }
+
+  return points;
+}
+
+

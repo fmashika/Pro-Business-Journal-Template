@@ -12,6 +12,7 @@ import {
   JournalEntry,
   UserPreferences,
 } from '../types/finance';
+import { DebtPayoffCalculator } from './DebtPayoffCalculator';
 import { DualAmount } from './DualAmount';
 
 interface ReservesDebtViewProps {
@@ -20,6 +21,7 @@ interface ReservesDebtViewProps {
   overall: OverallHealthMetrics;
   preferences: UserPreferences;
   displayMode: DisplayCurrencyMode;
+  theme: 'light' | 'dark';
   onOpenNewEntry: (
     presetType: JournalEntry['type'],
     presetAmountUsd?: number,
@@ -39,6 +41,7 @@ export const ReservesDebtView: React.FC<ReservesDebtViewProps> = ({
   overall,
   preferences,
   displayMode,
+  theme,
   onOpenNewEntry,
   onOpenNewDebt,
   onEditDebt,
@@ -327,6 +330,17 @@ export const ReservesDebtView: React.FC<ReservesDebtViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Extra Monthly Payment Debt Payoff Calculator */}
+      <DebtPayoffCalculator
+        debts={debts}
+        entries={entries}
+        preferences={preferences}
+        displayMode={displayMode}
+        theme={theme}
+        onOpenNewEntry={onOpenNewEntry}
+        onOpenNewDebt={onOpenNewDebt}
+      />
 
       {/* Emergency Uses Tracking + Investments */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">

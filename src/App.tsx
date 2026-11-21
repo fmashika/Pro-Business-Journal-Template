@@ -1349,6 +1349,7 @@ function MainWorkspace() {
                   overall={overall}
                   preferences={preferences}
                   displayMode={displayMode}
+                  theme={theme}
                   onOpenNewEntry={(t, amt, em, dId) => openNewEntry(t, amt, em, dId)}
                   onOpenNewDebt={openNewDebt}
                   onEditDebt={openEditDebt}
