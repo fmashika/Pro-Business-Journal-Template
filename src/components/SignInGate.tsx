@@ -170,6 +170,22 @@ export const SignInGate: React.FC<SignInGateProps> = ({
           </div>
         </div>
       </main>
+
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-colors">
+        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-end">
+          <p className="text-xs text-slate-500 dark:text-slate-400 text-right">
+            Journal created by{' '}
+            <a
+              href="https://profadiz.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
+            >
+              profadiz.com
+            </a>
+          </p>
+        </div>
+      </footer>
     </div>
   );
 };
