@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   BookOpen,
+  Calculator,
   ChevronLeft,
   ChevronRight,
   HeartHandshake,
@@ -37,6 +38,7 @@ import {
 import { AnnualTrendsView } from './components/AnnualTrendsView';
 import { BudgetModal } from './components/BudgetModal';
 import { BudgetingView } from './components/BudgetingView';
+import { CalculatorView } from './components/CalculatorView';
 import { DailyJournalView } from './components/DailyJournalView';
 import { DebtModal } from './components/DebtModal';
 import { EntryModal } from './components/EntryModal';
@@ -87,6 +89,7 @@ type NavTab =
   | 'annual'
   | 'stewardship'
   | 'reserves'
+  | 'calculator'
   | 'settings';
 
 const NAV_ITEMS: { key: NavTab; label: string; icon: React.FC<{ className?: string }> }[] = [
@@ -96,6 +99,7 @@ const NAV_ITEMS: { key: NavTab; label: string; icon: React.FC<{ className?: stri
   { key: 'annual', label: 'Annual Trends', icon: TrendingUp },
   { key: 'stewardship', label: 'Tithe & Offering', icon: HeartHandshake },
   { key: 'reserves', label: 'Reserves & Debt', icon: ShieldCheck },
+  { key: 'calculator', label: 'Calculator', icon: Calculator },
   { key: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -1354,6 +1358,14 @@ function MainWorkspace() {
                   onOpenNewDebt={openNewDebt}
                   onEditDebt={openEditDebt}
                   onDeleteDebt={handleDeleteDebt}
+                />
+              )}
+
+              {activeTab === 'calculator' && (
+                <CalculatorView
+                  preferences={preferences}
+                  displayMode={displayMode}
+                  onOpenNewEntry={(t, amt) => openNewEntry(t, amt)}
                 />
               )}
 
